@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="manifest" href="/static/manifest.json">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial;
+    background: #f5f6fa;
+    margin: 0;
+}
+
+/* Navbar */
+.navbar {
+    background: #4CAF50;
+    color: white;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+/* Container */
+.container {
+    padding: 15px;
+}
+
+/* Cards */
+.card {
+    background: white;
+    padding: 15px;
+    margin: 10px 0;
+    border-radius: 10px;
+    box-shadow: 0px 2px 8px rgba(0,0,0,0.1);
+}
+
+/* Buttons */
+.btn {
+    padding: 8px 12px;
+    background: #4CAF50;
+    color: white;
+    text-decoration: none;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+}
+
+.btn-danger {
+    background: red;
+    padding: 6px 10px;
+    color: white;
+    border-radius: 5px;
+    text-decoration: none;
+}
+
+/* Table */
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    background: #4CAF50;
+    color: white;
+}
+
+td, th {
+    padding: 8px;
+    text-align: center;
+    border-bottom: 1px solid #ddd;
+}
+
+/* Chart */
+.chart-box {
+    max-width: 350px;
+    height: 250px;
+    margin: auto;
+}
+
+/* Chatbox */
+#chatbox {
+    height: 200px;
+    overflow-y: auto;
+    border: 1px solid #ccc;
+    padding: 10px;
+    background: #fafafa;
+    border-radius: 5px;
+    margin-bottom: 10px;
+}
+
+/* Input */
+.chat-input {
+    width: 70%;
+    padding: 8px;
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+    table {
+        font-size: 12px;
+    }
+    .chart-box {
+        max-width: 250px;
+        height: 200px;
+    }
+    .chat-input {
+        width: 100%;
+        margin-bottom: 10px;
+    }
+}
+</style>
+
+</head>
+
+<body>
+
+<!-- NAVBAR -->
+<div class="navbar">
+    <h2>💰 Expense Tracker</h2>
+    <div>
+        {{ current_user.name }} |
+        <a href="/logout" style="color:white;">Logout</a>
+    </div>
+</div>
+
+<div class="container">
+
+<!-- BUTTONS -->
+<a class="btn" href="/add_expense">+ Add Expense</a>
+<a class="btn" href="/export">Download CSV</a>
+
+<!-- SUMMARY -->
+<div class="card">
+<h3>Salary: ₹ {{ current_user.salary }}</h3>
+<h3>Total Spent: ₹ {{ total_expense }}</h3>
+<h3>Remaining: ₹ {{ remaining }}</h3>
+</div>
+
+<!-- AI -->
+<div class="card">
+<h3>🤖 AI Suggestion</h3>
+<p>{{ ai_suggestion }}</p>
+</div>
+
+<!-- ALERT -->
+{% if alert %}
+<div class="card" style="color:red;">
+{{ alert }}
+</div>
+{% endif %}
+
+<!-- FILTER -->
+<div class="card">
+<h3>Filter by Date</h3>
+<form method="GET">
+From: <input type="date" name="start">
+To: <input type="date" name="end">
+<button class="btn">Apply</button>
+</form>
+</div>
+
+<!-- TABLE -->
+<div class="card">
+<h3>Your Expenses</h3>
+
+<table>
+<tr>
+<th>Date</th>
+<th>Name</th>
+<th>Amount</th>
+<th>Description</th>
+<th>Action</th>
+</tr>
+
+{% for e in expenses %}
+<tr>
+<td>{{ e.date }}</td>
+<td>{{ e.category }}</td>
+<td>₹ {{ e.amount }}</td>
+<td>{{ e.description }}</td>
+<td>
+<a class="btn-danger" href="/delete_expense/{{ e.id }}">Delete</a>
+</td>
+</tr>
+{% endfor %}
+
+</table>
+</div>
+
+<!-- PIE CHART -->
+<div class="card">
+<h3>Expense Distribution</h3>
+<div class="chart-box">
+<canvas id="pieChart"></canvas>
+</div>
+</div>
+
+<!-- LINE CHART -->
+<div class="card">
+<h3>Monthly Trend</h3>
+<div class="chart-box">
+<canvas id="lineChart"></canvas>
+</div>
+</div>
+
+<!-- 💬 CHATBOT -->
+<div class="card">
+<h3>💬 AI Chatbot</h3>
+
+<div id="chatbox"></div>
+
+<input type="text" id="userInput" class="chat-input" placeholder="Ask about saving, budget, profit...">
+
+<button class="btn" onclick="sendMessage()">Send</button>
+</div>
+
+</div>
+
+<script>
+
+// SAFE DATA (FIXED ERROR)
+const categories = {{ categories | tojson | safe }};
+const amounts = {{ amounts | tojson | safe }};
+const months = {{ months | tojson | safe }};
+const monthlyAmounts = {{ monthly_amounts | tojson | safe }};
+
+// PIE CHART
+new Chart(document.getElementById("pieChart"), {
+    type: "pie",
+    data: {
+        labels: categories,
+        datasets: [{ data: amounts }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false
+    }
+});
+
+// LINE CHART
+new Chart(document.getElementById("lineChart"), {
+    type: "line",
+    data: {
+        labels: months,
+        datasets: [{
+            label: "Monthly Expenses",
+            data: monthlyAmounts
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false
+    }
+});
+
+// ✅ IMPROVED CHATBOT FUNCTION
+async function sendMessage() {
+
+    let input = document.getElementById("userInput");
+    let msg = input.value.trim();
+
+    if (!msg) return;
+
+    let chatbox = document.getElementById("chatbox");
+
+    // Show user message
+    chatbox.innerHTML += `<p><b>You:</b> ${msg}</p>`;
+
+    input.value = "";
+
+    try {
+        const res = await fetch("/chatbot", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({message: msg})
+        });
+
+        const data = await res.json();
+
+        // Show AI reply
+        chatbox.innerHTML += `<p><b>AI:</b> ${data.reply}</p>`;
+
+    } catch (error) {
+        chatbox.innerHTML += `<p><b>AI:</b> ⚠ Server error</p>`;
+    }
+
+    // Auto scroll
+    chatbox.scrollTop = chatbox.scrollHeight;
+}
+
+// 🔥 ENTER KEY SUPPORT (NEW)
+document.getElementById("userInput").addEventListener("keypress", function(e) {
+    if (e.key === "Enter") {
+        sendMessage();
+    }
+});
+
+</script>
+
+</body>
+</html>
